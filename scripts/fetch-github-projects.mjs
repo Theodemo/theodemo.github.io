@@ -57,15 +57,20 @@ const SPECIAL_WORDS = {
   iir: "IIR",
   iot: "IoT",
   json: "JSON",
+  lpc55s69: "LPC55S69",
   ltspice: "LTspice",
+  mcuxpresso: "MCUXpresso",
   midi: "MIDI",
+  nxp: "NXP",
   pcb: "PCB",
   pi: "PI",
   pmsm: "PMSM",
   pyqt5: "PyQt5",
   pysimcoder: "pysimCoder",
+  qemu: "QEMU",
   ros2: "ROS 2",
   rs485: "RS485",
+  rtos: "RTOS",
   sql: "SQL",
   sqlite: "SQLite",
   stm32: "STM32",
@@ -79,6 +84,7 @@ const SPECIAL_NAMES = {
   "micro-ros": "micro-ROS",
   "ansi-escape-codes": "ANSI Escape Codes",
   "raspberry-pi": "Raspberry Pi",
+  "cortex-m33": "Cortex-M33",
 };
 
 function titleize(name) {
