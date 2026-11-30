@@ -3,138 +3,151 @@
 title: "Snake Reinforcement"
 description: >-
   Q-Learning agent that learns to play Snake on a 15x15 grid using reinforcement learning, with Pygame visualization
-startDate: 2025-10-21
+image: '@assets/projects/snake-reinforcement/main.png'
+startDate: 2024-04-01
+endDate: 2024-05-31
 skills:
-  - Jupyter Notebook
-  - Software Development
-demoLink: https://github.com/Theodemo/snake_reinforcement
+  - Python
+  - Game AI
+  - Pygame
+  - Q-Learning
+  - Reinforcement Learning
 sourceLink: https://github.com/Theodemo/snake_reinforcement
 ---
 
-# Q-Learning Snake
+
+*[Version française](https://github.com/Theodemo/snake_reinforcement/blob/main/README.fr.md)*
+
+![Preview](https://raw.githubusercontent.com/Theodemo/snake_reinforcement/main/assets/img/main.png)
 
 ## Overview
-Ce projet met en oeuvre un **agent d'apprentissage par renforcement (Q-Learning)** qui apprend a jouer au Snake.
-L'agent se deplace sur une grille 15x15, mange des pommes pour grandir, et apprend a eviter les murs ainsi que son propre corps.
-Une visualisation **Pygame** permet d'observer les deplacements de l'agent apres l'entrainement.
+
+This project implements a **reinforcement learning agent (Q-Learning)** that learns to play Snake.
+The agent moves on a 15×15 grid, eats apples to grow, and learns to avoid the walls and its own body.
+A **Pygame** visualisation shows how the agent moves once training is over.
 
 ---
 
-## Structure du projet
+## Project structure
 
 ```
-├── main.py                # Script principal : Q-learning + visualisation
+├── main.py                # Main script: Q-learning + visualisation
 ├── data/
 │   ├── sprites/
-│   │   ├── snake.png      # Sprite du serpent
-│   │   └── apple.png      # Sprite de la pomme
+│   │   ├── snake.png      # Snake sprite
+│   │   └── apple.png      # Apple sprite
 │   └── map/
-│       └── map_snake.tmx  # Carte du jeu (Tiled Map Editor)
+│       └── map_snake.tmx  # Game map (Tiled Map Editor)
 ├── test/
-│   ├── test_subject.py    # Tests du Snake
-│   ├── test_master.py     # Tests du QLearningAgent
-│   └── test_runprogram.py # Tests du Trainer et Environment
+│   ├── test_subject.py    # Snake tests
+│   ├── test_master.py     # QLearningAgent tests
+│   └── test_runprogram.py # Trainer and Environment tests
 └── README.md
 ```
 
 ---
 
-## Fonctionnement
+## How it works
 
-### 1. Entrainement (Q-Learning)
+### 1. Training (Q-Learning)
 
-L'agent (`Snake`) apprend a atteindre les pommes placees aleatoirement sur la grille tout en evitant les collisions (murs et son propre corps).
+The agent (`Snake`) learns to reach apples placed at random on the grid while avoiding collisions with the walls and its own body.
 
-**Actions relatives** (par rapport a la direction actuelle) :
+**Relative actions** (relative to the current direction):
+
 | Action | Description |
 |--------|-------------|
-| 0 | Tout droit |
-| 1 | Tourner a droite |
-| 2 | Tourner a gauche |
+| 0 | Straight ahead |
+| 1 | Turn right |
+| 2 | Turn left |
 
-**Etat encode** (representation compacte, 864 etats possibles) :
-| Composante | Valeurs | Description |
+**Encoded state** (compact representation: 288 states, which gives 864 values in the Q-table with the 3 actions):
+
+| Component | Values | Description |
 |------------|---------|-------------|
-| danger_tout_droit | 0/1 | Mur ou corps devant |
-| danger_droite | 0/1 | Mur ou corps a droite |
-| danger_gauche | 0/1 | Mur ou corps a gauche |
-| direction | 0-3 | Haut / Droite / Bas / Gauche |
-| nourriture_dx | -1/0/1 | Position relative de la pomme en X |
-| nourriture_dy | -1/0/1 | Position relative de la pomme en Y |
+| danger_straight | 0/1 | Wall or body ahead |
+| danger_right | 0/1 | Wall or body on the right |
+| danger_left | 0/1 | Wall or body on the left |
+| direction | 0-3 | Up / Right / Down / Left |
+| food_dx | -1/0/1 | Relative position of the apple on X |
+| food_dy | -1/0/1 | Relative position of the apple on Y |
 
-#### Parametres d'apprentissage :
-| Parametre | Symbole | Valeur | Role |
+#### Learning parameters
+
+| Parameter | Symbol | Value | Role |
 |-----------|---------|--------|------|
-| Taux d'apprentissage | alpha | 0.1 | Pondere la mise a jour de la Q-table |
-| Facteur de reduction | gamma | 0.9 | Importance des recompenses futures |
-| Epsilon initial | epsilon | 1.0 | Exploration maximale au debut |
-| Epsilon minimum | epsilon_min | 0.01 | Exploration minimale apres decay |
-| Decay d'epsilon | epsilon_decay | 0.995 | Reduction progressive de l'exploration |
+| Learning rate | alpha | 0.1 | Weight of each Q-table update |
+| Discount factor | gamma | 0.9 | Importance of future rewards |
+| Initial epsilon | epsilon | 1.0 | Full exploration at the start |
+| Minimum epsilon | epsilon_min | 0.01 | Minimum exploration after decay |
+| Epsilon decay | epsilon_decay | 0.995 | Gradual reduction of exploration |
 
-#### Recompenses :
-- **Manger une pomme** : `+10`
-- **Collision (mur ou corps)** : `-10`
-- **Chaque pas** : `-0.01`
+#### Rewards
+
+- **Eating an apple**: `+10`
+- **Collision (wall or body)**: `-10`
+- **Each step**: `-0.01`
 
 ### 2. Visualisation (Pygame)
 
-Apres l'entrainement, un episode d'evaluation est lance avec `epsilon=0` (exploitation pure).
-L'animation affiche la carte, le snake complet (tous les segments), la pomme, et la taille actuelle.
+After training, an evaluation episode runs with `epsilon = 0` (pure exploitation).
+The animation shows the map, the whole snake (every segment), the apple and the current length.
 
 ---
 
-## Classes principales
+## Main classes
 
-| Classe | Role |
+| Class | Role |
 |--------|------|
-| **`Snake`** | Agent : position, deplacement relatif, croissance, detection auto-collision |
-| **`Environment`** | Grille, placement aleatoire de la pomme, detection collisions murs |
-| **`QLearningAgent`** | Q-learning : encodage d'etat, choix d'action epsilon-greedy, mise a jour Q-table, decay |
-| **`Trainer`** | Boucle d'entrainement et mode evaluation |
-| **`Visualizer`** | Affichage Pygame avec gestion des evenements et FPS |
+| **`Snake`** | Agent: position, relative moves, growth, self-collision detection |
+| **`Environment`** | Grid, random apple placement, wall collision detection |
+| **`QLearningAgent`** | Q-learning: state encoding, epsilon-greedy action choice, Q-table update, decay |
+| **`Trainer`** | Training loop and evaluation mode |
+| **`Visualizer`** | Pygame display with event handling and FPS control |
 
 ---
 
-## Lancer le projet
+## Run the project
 
-### 1. Installer les dependances
+### 1. Install the dependencies
 
 ```bash
 pip install pygame pytmx numpy
 ```
 
-### 2. Lancer l'entrainement
+### 2. Train and watch the agent
 
 ```bash
 python main.py
 ```
 
-### 3. Lancer les tests
+### 3. Run the tests
 
 ```bash
+pip install pytest
 pytest test/
 ```
 
 ---
 
-## Concepts utilises
+## Concepts
 
-* **Q-Learning** : apprentissage tabulaire base sur l'equation de Bellman
-* **Epsilon-greedy avec decay** : exploration forte au debut, exploitation progressive
-* **Etat relatif** : representation compacte basee sur les dangers et la direction de la nourriture
-* **Actions relatives** : tout droit / tourner a droite / tourner a gauche (empeche les demi-tours)
+* **Q-Learning**: tabular learning based on the Bellman equation
+* **Epsilon-greedy with decay**: heavy exploration at first, then more and more exploitation
+* **Relative state**: compact representation built from the dangers and the direction of the food
+* **Relative actions**: straight / right / left, which rules out U-turns
 
 ---
 
-## Ameliorations possibles
+## Possible improvements
 
-* Sauvegarde/chargement de la Q-table (`numpy.save` / `numpy.load`)
-* Graphiques matplotlib pour suivre l'evolution des recompenses
-* Passage a **Deep Q-Learning (DQN)** avec PyTorch pour gerer un espace d'etats plus riche
-* Ajout d'obstacles sur la carte
+* Save and load the Q-table (`numpy.save` / `numpy.load`)
+* matplotlib plots to follow the rewards during training
+* Move to **Deep Q-Learning (DQN)** with PyTorch to handle a richer state space
+* Add obstacles to the map
 
 ---
 
 ## Licence
 
-Projet libre a usage educatif.
+Free project for educational use.

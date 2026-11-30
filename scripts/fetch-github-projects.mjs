@@ -38,6 +38,26 @@ const IGNORED_REPOS = [
   ".github",
 ];
 
+// Real project periods. A repo's creation date says nothing about when the
+// work was done (several repos were created long after the project ended),
+// so each project's dates are set here. A repo missing from this list falls
+// back to its creation date, with no end date (shown as "Ongoing").
+const PROJECT_DATES = {
+  clavier_midi: { start: "2020-09-01", end: "2021-06-30" },
+  tir_sur_rails: { start: "2021-02-01", end: "2021-06-30" },
+  data_base_studio: { start: "2021-09-01", end: "2022-01-31" },
+  vuvuzela_notch_filter: { start: "2022-02-01", end: "2022-06-30" },
+  mini_music_software: { start: "2022-09-01", end: "2022-12-31" },
+  vatn_water_game: { start: "2023-02-01", end: "2023-06-30" },
+  easy_sun_system: { start: "2023-06-01", end: "2023-09-30" },
+  pmsm_vector_control: { start: "2023-09-01", end: "2024-06-30" },
+  mobile_robot_ros2: { start: "2024-02-01", end: "2024-06-30" },
+  stm32_midi_synth: { start: "2024-02-01", end: "2024-06-30" },
+  temperature_control_stm32: { start: "2024-02-01", end: "2024-06-30" },
+  mini_rtos_lpc55s69: { start: "2024-02-01", end: "2024-06-30" },
+  snake_reinforcement: { start: "2024-04-01", end: "2024-05-31" },
+};
+
 // ── Helpers ─────────────────────────────────────────────
 
 function slugify(name) {
@@ -50,7 +70,9 @@ function slugify(name) {
 // Words that must keep a specific spelling once titleized
 const SPECIAL_WORDS = {
   adsr: "ADSR",
+  ai: "AI",
   ansi: "ANSI",
+  ascii: "ASCII",
   dsp: "DSP",
   fir: "FIR",
   freertos: "FreeRTOS",
@@ -64,6 +86,7 @@ const SPECIAL_WORDS = {
   nxp: "NXP",
   pcb: "PCB",
   pi: "PI",
+  pid: "PID",
   pmsm: "PMSM",
   pyqt5: "PyQt5",
   pysimcoder: "pysimCoder",
@@ -85,6 +108,7 @@ const SPECIAL_NAMES = {
   "ansi-escape-codes": "ANSI Escape Codes",
   "raspberry-pi": "Raspberry Pi",
   "cortex-m33": "Cortex-M33",
+  "q-learning": "Q-Learning",
 };
 
 function titleize(name) {
@@ -155,6 +179,12 @@ async function fetchReadme(repo) {
 
 // ── README cleanup ─────────────────────────────────────
 
+// The project page already shows the title as its <h1>: drop the README's
+// own leading "# Title" so it doesn't appear twice.
+function stripLeadingTitle(readmeContent) {
+  return readmeContent.replace(/^\s*#[ \t]+[^\n]*\n?/, "");
+}
+
 function fixReadmeImagePaths(readmeContent, repo) {
   const branch = repo.default_branch || "main";
   const rawBase = `https://raw.githubusercontent.com/${repo.full_name}/${branch}`;
@@ -188,8 +218,13 @@ async function buildMarkdown(repo) {
   const title = titleize(repo.name);
   const description = repo.description || `${title} project.`;
   const skills = extractSkills(repo);
-  const startDate = repo.created_at.slice(0, 10);
-  const demoUrl = repo.homepage || repo.html_url;
+  const dates = PROJECT_DATES[repo.name];
+  if (!dates) {
+    console.warn(`  WARNING: no dates for ${repo.name} in PROJECT_DATES, using the repo creation date.`);
+  }
+  const startDate = dates?.start ?? repo.created_at.slice(0, 10);
+  // Only a real homepage gets a "Live Demo" button; the repo is already "View Source"
+  const demoUrl = /^https?:\/\//.test(repo.homepage || "") ? repo.homepage : null;
   const image = findImage(slug);
 
   const lines = [
@@ -204,20 +239,16 @@ async function buildMarkdown(repo) {
     lines.push(`image: '@assets/projects/${slug}/${image}'`);
   }
 
-  lines.push(
-    `startDate: ${startDate}`,
-    `skills:`,
-    ...skills.map((s) => `  - ${s}`),
-    `demoLink: ${demoUrl}`,
-    `sourceLink: ${repo.html_url}`,
-    `---`,
-    ""
-  );
+  lines.push(`startDate: ${startDate}`);
+  if (dates?.end) lines.push(`endDate: ${dates.end}`);
+  lines.push(`skills:`, ...skills.map((s) => `  - ${s}`));
+  if (demoUrl) lines.push(`demoLink: ${demoUrl}`);
+  lines.push(`sourceLink: ${repo.html_url}`, `---`, "");
 
   // Fetch README content from GitHub
   const readme = await fetchReadme(repo);
   if (readme) {
-    lines.push(fixReadmeImagePaths(readme, repo));
+    lines.push(fixReadmeImagePaths(stripLeadingTitle(readme), repo));
   } else {
     lines.push(description, "");
   }
