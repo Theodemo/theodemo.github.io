@@ -37,3 +37,5 @@ Desktop.ini
 
 # Vercel
 .vercel/
+# card images downloaded from the project repos at build time
+src/assets/projects/*/cover.*

@@ -36,6 +36,32 @@ src/
 └── styles/        # Global CSS
 ```
 
+## Adding a project
+
+Every **public**, non-fork repository of the account becomes a project page:
+
+| On the site | Comes from |
+|---|---|
+| Page content | the repository's `README.md` (its leading `# Title` is dropped) |
+| Card text | the repository description |
+| Skill badges | the main language and the repository topics |
+| "Live Demo" button | the repository website, only when one is set |
+| Title, dates, card image, featured flag | `.portfolio.json` at the root of the repository |
+
+```json
+{
+  "title": "Scientific Calculator on the LPC55S69",
+  "startDate": "2024-02",
+  "endDate": "2024-06",
+  "image": "docs/img/main.png",
+  "featured": false
+}
+```
+
+Every field is optional. Dates accept `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; leave `endDate` out for an ongoing project. Without `title`, the repository name is used. Without `image`, the card uses `src/assets/projects/<slug>/main.*` when it exists.
+
+Making a repository public is enough: it appears at the next deployment (push to `main`, manual run, or every Monday).
+
 ## Deployment
 
 Automatically deployed to GitHub Pages on push to `main` via the workflow in `.github/workflows/deploy.yml`. Projects are fetched from the GitHub API during build.

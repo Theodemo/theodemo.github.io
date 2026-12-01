@@ -5,6 +5,8 @@
  *
  * - All project files are regenerated on each run (GitHub is the source of truth).
  * - README content is fetched and used as project detail page content.
+ * - Each repo can set its dates, title, card image and "featured" flag in a
+ *   `.portfolio.json` file at its root (see SETTINGS_FILE below).
  * - Supports GitHub token for higher rate limits.
  * - Paginates through all repos.
  * - Fails gracefully so the build is never blocked.
@@ -38,25 +40,19 @@ const IGNORED_REPOS = [
   ".github",
 ];
 
-// Real project periods. A repo's creation date says nothing about when the
-// work was done (several repos were created long after the project ended),
-// so each project's dates are set here. A repo missing from this list falls
-// back to its creation date, with no end date (shown as "Ongoing").
-const PROJECT_DATES = {
-  clavier_midi: { start: "2020-09-01", end: "2021-06-30" },
-  tir_sur_rails: { start: "2021-02-01", end: "2021-06-30" },
-  data_base_studio: { start: "2021-09-01", end: "2022-01-31" },
-  vuvuzela_notch_filter: { start: "2022-02-01", end: "2022-06-30" },
-  mini_music_software: { start: "2022-09-01", end: "2022-12-31" },
-  vatn_water_game: { start: "2023-02-01", end: "2023-06-30" },
-  easy_sun_system: { start: "2023-06-01", end: "2023-09-30" },
-  pmsm_vector_control: { start: "2023-09-01", end: "2024-06-30" },
-  mobile_robot_ros2: { start: "2024-02-01", end: "2024-06-30" },
-  stm32_midi_synth: { start: "2024-02-01", end: "2024-06-30" },
-  temperature_control_stm32: { start: "2024-02-01", end: "2024-06-30" },
-  mini_rtos_lpc55s69: { start: "2024-02-01", end: "2024-06-30" },
-  snake_reinforcement: { start: "2024-04-01", end: "2024-05-31" },
-};
+// Per-project settings, read from this file at the root of each repo.
+// A repo's creation date says nothing about when the work was done, so the
+// dates live here. Every field is optional:
+// {
+//   "title": "Scientific Calculator on the LPC55S69",
+//   "startDate": "2024-02",          (YYYY, YYYY-MM or YYYY-MM-DD)
+//   "endDate": "2024-06",            (leave it out for an ongoing project)
+//   "image": "docs/img/main.png",    (card image, path inside the repo)
+//   "featured": true
+// }
+// Without a start date, the repo creation date is used (with a warning).
+// A card image in src/assets/projects/<slug>/ is used when "image" is not set.
+const SETTINGS_FILE = ".portfolio.json";
 
 // ── Helpers ─────────────────────────────────────────────
 
@@ -74,8 +70,11 @@ const SPECIAL_WORDS = {
   ansi: "ANSI",
   ascii: "ASCII",
   dsp: "DSP",
+  fatfs: "FatFs",
+  fft: "FFT",
   fir: "FIR",
   freertos: "FreeRTOS",
+  i2c: "I2C",
   iir: "IIR",
   iot: "IoT",
   json: "JSON",
@@ -88,6 +87,7 @@ const SPECIAL_WORDS = {
   pi: "PI",
   pid: "PID",
   pmsm: "PMSM",
+  powerquad: "PowerQuad",
   pyqt5: "PyQt5",
   pysimcoder: "pysimCoder",
   qemu: "QEMU",
@@ -97,6 +97,7 @@ const SPECIAL_WORDS = {
   sql: "SQL",
   sqlite: "SQLite",
   stm32: "STM32",
+  uart: "UART",
   uml: "UML",
   vco: "VCO",
   wav: "WAV",
@@ -177,6 +178,61 @@ async function fetchReadme(repo) {
   }
 }
 
+// ── Per-project settings ───────────────────────────────
+
+async function fetchSettings(repo) {
+  const url = `https://api.github.com/repos/${repo.full_name}/contents/${SETTINGS_FILE}`;
+  try {
+    const res = await fetch(url, { headers: buildHeaders() });
+    if (!res.ok) return {};
+    const data = await res.json();
+    return JSON.parse(Buffer.from(data.content, "base64").toString("utf-8"));
+  } catch (err) {
+    console.warn(`  WARNING: unreadable ${SETTINGS_FILE} in ${repo.name} (${err.message}), ignored.`);
+    return {};
+  }
+}
+
+// "2024", "2024-02" or "2024-02-15" -> "2024-02-15" (missing parts default to 01)
+function toIsoDate(value) {
+  const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(String(value ?? "").trim());
+  return m ? `${m[1]}-${m[2] ?? "01"}-${m[3] ?? "01"}` : null;
+}
+
+// Real image signatures: a Git LFS pointer or an HTML error page must never
+// reach the Astro image pipeline, or the whole build fails.
+function looksLikeImage(buf, ext) {
+  if (ext === ".png") return buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  if (ext === ".jpg" || ext === ".jpeg") return buf[0] === 0xff && buf[1] === 0xd8;
+  if (ext === ".gif") return buf.subarray(0, 4).toString() === "GIF8";
+  if (ext === ".webp") return buf.subarray(8, 12).toString() === "WEBP";
+  if (ext === ".svg") return /<svg[\s>]/i.test(buf.subarray(0, 2048).toString());
+  return false;
+}
+
+// Downloads the card image named in .portfolio.json into the assets folder
+async function downloadCover(repo, repoPath, slug) {
+  const ext = path.extname(repoPath).toLowerCase();
+  if (!IMAGE_EXT.test(ext)) return null;
+  const branch = repo.default_branch || "main";
+  const cleanPath = repoPath.replace(/^\.?\//, "").split("/").map(encodeURIComponent).join("/");
+  const url = `https://raw.githubusercontent.com/${repo.full_name}/${branch}/${cleanPath}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!looksLikeImage(buf, ext)) throw new Error("not an image file");
+    const dir = path.join(ASSETS_DIR, slug);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = `cover${ext}`;
+    fs.writeFileSync(path.join(dir, file), buf);
+    return file;
+  } catch (err) {
+    console.warn(`  WARNING: card image ${repoPath} of ${repo.name} not used (${err.message}).`);
+    return null;
+  }
+}
+
 // ── README cleanup ─────────────────────────────────────
 
 // The project page already shows the title as its <h1>: drop the README's
@@ -215,32 +271,33 @@ return main || fallback || null;
 
 async function buildMarkdown(repo) {
   const slug = slugify(repo.name);
-  const title = titleize(repo.name);
+  const settings = await fetchSettings(repo);
+  const title = (settings.title || titleize(repo.name)).replace(/"/g, '\\"');
   const description = repo.description || `${title} project.`;
   const skills = extractSkills(repo);
-  const dates = PROJECT_DATES[repo.name];
-  if (!dates) {
-    console.warn(`  WARNING: no dates for ${repo.name} in PROJECT_DATES, using the repo creation date.`);
+
+  let startDate = toIsoDate(settings.startDate);
+  if (!startDate) {
+    console.warn(`  WARNING: no startDate in ${SETTINGS_FILE} of ${repo.name}, using the repo creation date.`);
+    startDate = repo.created_at.slice(0, 10);
   }
-  const startDate = dates?.start ?? repo.created_at.slice(0, 10);
+  const endDate = toIsoDate(settings.endDate);
+
   // Only a real homepage gets a "Live Demo" button; the repo is already "View Source"
   const demoUrl = /^https?:\/\//.test(repo.homepage || "") ? repo.homepage : null;
-  const image = findImage(slug);
+  const image =
+    (settings.image && (await downloadCover(repo, settings.image, slug))) || findImage(slug);
 
-  const lines = [
-    "---",
-    AUTO_MARKER,
-    `title: "${title}"`,
-    `description: >-`,
-    `  ${description}`,
-  ];
+  const lines = ["---", AUTO_MARKER];
+  if (settings.featured === true) lines.push("featured: true");
+  lines.push(`title: "${title}"`, `description: >-`, `  ${description}`);
 
   if (image) {
     lines.push(`image: '@assets/projects/${slug}/${image}'`);
   }
 
   lines.push(`startDate: ${startDate}`);
-  if (dates?.end) lines.push(`endDate: ${dates.end}`);
+  if (endDate) lines.push(`endDate: ${endDate}`);
   lines.push(`skills:`, ...skills.map((s) => `  - ${s}`));
   if (demoUrl) lines.push(`demoLink: ${demoUrl}`);
   lines.push(`sourceLink: ${repo.html_url}`, `---`, "");
